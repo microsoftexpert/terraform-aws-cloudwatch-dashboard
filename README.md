@@ -37,14 +37,14 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-cloudwatch-dashboard` is a **terminal/leaf observability module** — per `SCOPE.md` it consumes nothing structurally (sibling modules' identifiers are woven into `dashboard_body` as plain JSON strings, not Terraform dependency edges), and its own outputs exist mainly for governance/audit inventories.
+`terraform-aws-cloudwatch-dashboard` is a **terminal/leaf observability module** — per `SCOPE.md` it consumes nothing structurally (sibling modules' identifiers are woven into `dashboard_body` as plain JSON strings, not Terraform dependency edges), and its own outputs exist mainly for governance/audit inventories.
 
 ```mermaid
 flowchart LR
- rds["tf-mod-aws-rds<br/>(id, as a JSON string)"]
- ec2["tf-mod-aws-ec2-instance<br/>(id, as a JSON string)"]
- lb["tf-mod-aws-lb<br/>(arn, as a JSON string)"]
- dash["tf-mod-aws-cloudwatch-dashboard<br/>(THIS MODULE)"]
+ rds["terraform-aws-rds<br/>(id, as a JSON string)"]
+ ec2["terraform-aws-ec2-instance<br/>(id, as a JSON string)"]
+ lb["terraform-aws-lb<br/>(arn, as a JSON string)"]
+ dash["terraform-aws-cloudwatch-dashboard<br/>(THIS MODULE)"]
  audit["governance/audit inventory"]
 
  rds -.->|"woven into dashboard_body"| dash
@@ -65,7 +65,7 @@ A single, thin resource — no sub-resources, no `for_each`, no dynamic blocks.
 
 ```mermaid
 flowchart TD
- subgraph mod["tf-mod-aws-cloudwatch-dashboard"]
+ subgraph mod["terraform-aws-cloudwatch-dashboard"]
  THIS["aws_cloudwatch_dashboard.this<br/>(keystone)<br/>dashboard_name + validated dashboard_body JSON"]
  end
 
@@ -81,7 +81,7 @@ flowchart TD
 ## 📁 Module Structure
 
 ```text
-tf-mod-aws-cloudwatch-dashboard/
+terraform-aws-cloudwatch-dashboard/
 ├── providers.tf # required_providers (aws >= 6.0, < 7.0); no provider block
 ├── variables.tf # dashboard_name, dashboard_body — no tags, no timeouts (see comments)
 ├── main.tf # aws_cloudwatch_dashboard.this
@@ -96,7 +96,7 @@ tf-mod-aws-cloudwatch-dashboard/
 
 ```hcl
 module "dashboard" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-ec2-cpu"
 
@@ -157,7 +157,7 @@ Least-privilege actions the Terraform identity (profile / SSO / OIDC role) needs
 
 ## 🔌 Typical wiring
 
-This module is a **terminal/leaf consumer** of other modules' outputs, not a module other infrastructure wires *into*. Its `dashboard_body` typically interpolates metric namespaces and dimensions (instance ids, function names, table names, load-balancer identifiers) sourced from sibling modules — `tf-mod-aws-rds`, `tf-mod-aws-ec2-instance`, `tf-mod-aws-lb`, and (Phase 7) `tf-mod-aws-lambda`. Its own `id`/`arn`/`dashboard_name` outputs exist mainly for organizational and reference purposes — e.g. a parent composition module collecting the ARNs of every dashboard it created for an audit inventory.
+This module is a **terminal/leaf consumer** of other modules' outputs, not a module other infrastructure wires *into*. Its `dashboard_body` typically interpolates metric namespaces and dimensions (instance ids, function names, table names, load-balancer identifiers) sourced from sibling modules — `terraform-aws-rds`, `terraform-aws-ec2-instance`, `terraform-aws-lb`, and (Phase 7) `terraform-aws-lambda`. Its own `id`/`arn`/`dashboard_name` outputs exist mainly for organizational and reference purposes — e.g. a parent composition module collecting the ARNs of every dashboard it created for an audit inventory.
 
 Derived from the SCOPE.md Emits table:
 
@@ -177,7 +177,7 @@ Derived from the SCOPE.md Emits table:
  arn:${Partition}:cloudwatch::${Account}:dashboard/${DashboardName}
  ```
 
- i.e. `arn:aws:cloudwatch::<account-id>:dashboard/<dashboard_name>` — note the **empty region segment** (two colons before the account id). This is unusual in this library: nearly every other `tf-mod-aws-*` module's ARN carries a region between the service and the account id; CloudWatch dashboards do not, because "all dashboards in your account are global, not region-specific" per AWS's own docs. `id` and `dashboard_name` are identical — `dashboard_name` *is* the resource's id and import key; there is no separately generated identifier.
+ i.e. `arn:aws:cloudwatch::<account-id>:dashboard/<dashboard_name>` — note the **empty region segment** (two colons before the account id). This is unusual in this library: nearly every other `terraform-aws-*` module's ARN carries a region between the service and the account id; CloudWatch dashboards do not, because "all dashboards in your account are global, not region-specific" per AWS's own docs. `id` and `dashboard_name` are identical — `dashboard_name` *is* the resource's id and import key; there is no separately generated identifier.
 - **Force-new / immutable field.** `dashboard_name` is the only argument besides `dashboard_body`, and it is **force-new**: changing it destroys the dashboard under the old name and creates a new one under the new name. This is not an in-place rename — the old dashboard (and any of its viewing history/favorites) is gone, and any external system that linked to the old console URL by name breaks.
 - **`tags` / `tags_all` do NOT apply to this resource — deliberate deviation, not an oversight.** `aws_cloudwatch_dashboard` has no `tags` argument and no `tags_all` attribute in the `hashicorp/aws` v6.53.0 provider schema, confirmed against the live provider docs. This is stated as plainly here as the `aws_autoscaling_group` tag-*block* exception is stated elsewhere in this library, specifically so a reviewer does not mistake the absence for an authoring gap. Note the layered irony: the underlying CloudWatch `PutDashboard` **API** itself does accept an optional `Tags` parameter (up to 50 tags) at creation time — the Terraform provider simply never surfaces it on this resource. If a future provider version adds `tags` support, wire it in then; do not add a `tags` variable pre-emptively (it would fail `terraform validate` with an `Unsupported argument` error against the current schema).
 - **No `timeouts` block — same treatment.** `aws_cloudwatch_dashboard` declares no `Timeouts` configuration in the provider schema at all (contrast with a same-provider sibling like `aws_quicksight_dashboard`, which does expose create/update/delete timeouts). `variables.tf` deliberately has no `timeouts` variable; adding one would be accepted syntactically by Terraform but silently ignored by the provider — worse than omitting it.
@@ -196,7 +196,7 @@ Derived from the SCOPE.md Emits table:
 
 ```hcl
 module "dashboard" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-ec2-cpu"
 
@@ -227,7 +227,7 @@ module "dashboard" {
 
 ```hcl
 module "dashboard" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-app-overview"
 
@@ -237,7 +237,7 @@ module "dashboard" {
       {
         type = "text", x = 0, y = 0, width = 24, height = 2
         properties = {
-          markdown = "# App Overview\nManaged by Terraform (tf-mod-aws-cloudwatch-dashboard) — do not edit widgets directly in the console."
+          markdown = "# App Overview\nManaged by Terraform (terraform-aws-cloudwatch-dashboard) — do not edit widgets directly in the console."
         }
       },
       {
@@ -270,7 +270,7 @@ module "dashboard" {
 
 ```hcl
 module "dashboard" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-alarm-board"
 
@@ -291,7 +291,7 @@ module "dashboard" {
 }
 ```
 
-> Wire real alarm ARNs from `tf-mod-aws-cloudwatch-alarm` (Phase 4) once authored.
+> Wire real alarm ARNs from `terraform-aws-cloudwatch-alarm` (Phase 4) once authored.
 </details>
 
 <details>
@@ -299,7 +299,7 @@ module "dashboard" {
 
 ```hcl
 module "dashboard" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-lambda-switchable"
 
@@ -332,17 +332,17 @@ module "dashboard" {
 </details>
 
 <details>
-<summary><strong>5 · RDS instance metrics wired from <code>tf-mod-aws-rds</code></strong></summary>
+<summary><strong>5 · RDS instance metrics wired from <code>terraform-aws-rds</code></strong></summary>
 
 ```hcl
 module "app_db" {
-  source     = "git::https://github.com/microsoftexpert/tf-mod-aws-rds?ref=v1.0.0"
+  source     = "git::https://github.com/microsoftexpert/terraform-aws-rds?ref=v1.0.0"
   identifier = "casey-app-db"
   #... engine, instance_class, subnet_ids, kms_key_id, etc.
 }
 
 module "db_dashboard" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-app-db"
 
@@ -368,17 +368,17 @@ module "db_dashboard" {
 </details>
 
 <details>
-<summary><strong>6 · Lambda function metrics wired from a compute module (Phase 7 <code>tf-mod-aws-lambda</code>)</strong></summary>
+<summary><strong>6 · Lambda function metrics wired from a compute module (Phase 7 <code>terraform-aws-lambda</code>)</strong></summary>
 
 ```hcl
 module "app_function" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-lambda?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-lambda?ref=v1.0.0"
   name   = "casey-app-worker"
   #...
 }
 
 module "lambda_dashboard" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-app-worker"
 
@@ -426,7 +426,7 @@ locals {
 }
 
 module "web_dashboard" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-web-fragments"
   dashboard_body = jsonencode({
@@ -450,7 +450,7 @@ locals {
 }
 
 module "team_dashboard" {
-  source   = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source   = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
   for_each = local.team_dashboards
 
   dashboard_name = "casey-${each.key}-overview"
@@ -475,7 +475,7 @@ module "team_dashboard" {
 
 ```hcl
 module "dashboard" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-incident-runbook"
 
@@ -486,7 +486,7 @@ module "dashboard" {
         properties = {
           markdown = <<-MD
  ## ⚠️ Managed by Terraform
- This dashboard is generated by `tf-mod-aws-cloudwatch-dashboard`.
+ This dashboard is generated by `terraform-aws-cloudwatch-dashboard`.
  Do not edit widgets in the console — changes will be reverted on the next `apply`.
  Runbook: https://runbooks.financialpartners.internal/casey-app
  MD
@@ -505,17 +505,17 @@ module "dashboard" {
 
 ```hcl
 module "web" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ec2-instance?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ec2-instance?ref=v1.0.0"
   #...
 }
 
 module "alb" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-lb?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-lb?ref=v1.0.0"
   #...
 }
 
 module "service_health" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-app-service-health"
 
@@ -532,7 +532,7 @@ module "service_health" {
         type = "metric", x = 12, y = 0, width = 12, height = 6
         properties = {
           # LoadBalancer dimension expects the ALB's arn_suffix — substitute your
-          # tf-mod-aws-lb module's actual arn_suffix output once authored.
+          # terraform-aws-lb module's actual arn_suffix output once authored.
           metrics = [["AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", module.alb.arn]]
           period  = 60, stat = "Average", region = "us-east-1", title = "ALB latency"
         }
@@ -553,7 +553,7 @@ import {
 }
 
 module "dashboard" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-ec2-cpu"
 
@@ -580,19 +580,19 @@ module "dashboard" {
 
 ```hcl
 module "app_db" {
-  source     = "git::https://github.com/microsoftexpert/tf-mod-aws-rds?ref=v1.0.0"
+  source     = "git::https://github.com/microsoftexpert/terraform-aws-rds?ref=v1.0.0"
   identifier = "casey-app-db"
   #...
 }
 
 module "app_function" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-lambda?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-lambda?ref=v1.0.0"
   name   = "casey-app-worker"
   #...
 }
 
 module "ops_dashboard" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-dashboard?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-dashboard?ref=v1.0.0"
 
   dashboard_name = "casey-app-ops"
 
@@ -702,7 +702,7 @@ terraform output arn
 - AWS — *CloudWatch dashboard permissions update* (the four dashboard IAM actions)
 - AWS — *CloudWatch service quotas* (`DeleteDashboards` request-rate quota; no dashboard-count quota)
 - AWS — *Actions, resources, and condition keys for Amazon CloudWatch* (Service Authorization Reference — exact `dashboard` resource ARN pattern and condition keys)
-- module library — `tf-mod-aws-rds`, `tf-mod-aws-ec2-instance`, `tf-mod-aws-lb`, `tf-mod-aws-lambda` (Phase 7), `tf-mod-aws-cloudwatch-alarm` (Phase 4), `tf-mod-aws-cloudwatch-log-group` (sibling modules typically visualized by this one)
+- module library — `terraform-aws-rds`, `terraform-aws-ec2-instance`, `terraform-aws-lb`, `terraform-aws-lambda` (Phase 7), `terraform-aws-cloudwatch-alarm` (Phase 4), `terraform-aws-cloudwatch-log-group` (sibling modules typically visualized by this one)
 
 ---
 

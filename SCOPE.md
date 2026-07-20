@@ -1,4 +1,4 @@
-# tf-mod-aws-cloudwatch-dashboard — SCOPE
+# terraform-aws-cloudwatch-dashboard — SCOPE
 
 Single-resource module for a **CloudWatch dashboard** — a JSON-defined
 visualization surface (metric graphs, text, log-insights queries, alarm
@@ -33,10 +33,10 @@ Out of scope (consumed by reference / not managed here):
   literal strings/dimension values inside the `dashboard_body` JSON, never as
   a Terraform resource reference.
 - CloudWatch alarms shown in `"type": "alarm"` widgets — referenced by ARN
-  string inside `dashboard_body`; created by `tf-mod-aws-cloudwatch-alarm`
+  string inside `dashboard_body`; created by `terraform-aws-cloudwatch-alarm`
   (Phase 4) if/when authored.
 - Log groups queried by `"type": "log"` widgets — referenced by name inside
-  the Logs Insights `query` string; created by `tf-mod-aws-cloudwatch-log-group`.
+  the Logs Insights `query` string; created by `terraform-aws-cloudwatch-log-group`.
 
 ## Required IAM permissions
 
